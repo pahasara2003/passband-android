@@ -29,6 +29,13 @@ Satellites on the map: Meteor-M2 3, Meteor-M2 4, ISS, SO-50 and AO-73 (FUNcube-1
 
 ### Satellite: decode on the phone
 
+<p>
+  <img src="docs/meteor.jpg" width="410" alt="Storm clouds over the sea in visible light, received from Meteor-M2 3">
+  <img src="docs/meteor-color.jpg" width="410" alt="The same clouds in false colour">
+</p>
+
+*Real pictures from a live Meteor-M2 3 pass, received and decoded on a phone. Cropped from the full pass.*
+
 - **SatDump's decoders**: every signal type that SatDump can decode live, searchable by satellite or frequency.
 - **Watch the picture arrive**: a Meteor LRPT image is drawn line by line during the pass, and the finished composites are built when it ends.
 - **FUNcube telemetry**: the desktop Passband's own decoder, for AO-73 and its relatives.
@@ -100,10 +107,10 @@ Passband for Android is young, so here is an honest list:
 | Meteor LRPT from a recording | Works: full pass decoded on a phone |
 | Radio mode and decoding over `rtl_tcp` | Works with simulated signals |
 | FUNcube telemetry | Works with a simulated signal |
-| Decoding a live pass with a dongle | Not confirmed yet |
+| Decoding a live pass | Works: Meteor-M2 3 decoded on a phone |
 | Other SatDump signals | Not tested on a phone |
 
-If you try something from the last two rows, please [open an issue](https://github.com/pahasara2003/passband-android/issues) and say how it went!
+If you try something from the last row, please [open an issue](https://github.com/pahasara2003/passband-android/issues) and say how it went!
 
 Good to know:
 
