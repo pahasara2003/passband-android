@@ -30,8 +30,8 @@ Satellites on the map: Meteor-M2 3, Meteor-M2 4, ISS, SO-50 and AO-73 (FUNcube-1
 ### Satellite: decode on the phone
 
 <p>
-  <img src="docs/meteor.jpg" width="410" alt="Storm clouds over the sea in visible light, received from Meteor-M2 3">
-  <img src="docs/meteor-color.jpg" width="410" alt="The same clouds in false colour">
+  <img src="docs/meteor.jpg" width="400" alt="Storm clouds over the sea in visible light, received from Meteor-M2 3">
+  <img src="docs/meteor-color.jpg" width="400" alt="The same clouds in false colour">
 </p>
 
 *Real pictures from a live Meteor-M2 3 pass, received and decoded on a phone. Cropped from the full pass.*
