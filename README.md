@@ -41,7 +41,7 @@ Satellites on the map: Meteor-M2 3, Meteor-M2 4, ISS, SO-50 and AO-73 (FUNcube-1
 - **FUNcube telemetry**: the desktop Passband's own decoder, for AO-73 and its relatives.
 - **Decode a recording**: open an IQ WAV file instead of using a dongle.
 - **Keeps receiving in the background** while you use other apps.
-- **Saved passes** with all their pictures, one tap away from your gallery.
+- **Straight to your gallery**: every picture of a finished pass is saved there, in a folder of its own.
 
 ### Radio: listen to anything
 

@@ -31,8 +31,11 @@ class SavedPass(val dir: File) {
     val images: List<File> = dir.walk().filter { it.extension == "png" || it.extension == "jpg" }
         .sortedWith(compareBy({ Regex("""-\d+$""").containsMatchIn(it.nameWithoutExtension) }, { "_rgb_" !in it.name }, { it.path })).toList()
     val report: File? = dir.listFiles { f -> f.name.endsWith("_telemetry.txt") }?.firstOrNull()?.takeIf { it.length() > 0 }
+    /** The gallery shows every folder as its own album. */
+    val album = "$title ${time?.format(ALBUM_TIME) ?: dir.name}".replace(Regex("""[\\/:*?"<>|]"""), "-")
 
     companion object {
+        private val ALBUM_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm")
         val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
     }
 }
@@ -59,6 +62,7 @@ class Satellites(private val app: Application, private val vm: SdrViewModel, pri
     val state = _state.asStateFlow()
     private val root = File(app.getExternalFilesDir(null) ?: app.filesDir, "passes")
     private var loading = false
+    @Volatile private var current: File? = null // the pass being written
     @Volatile private var stopAsked = false
 
     fun load() {
@@ -71,6 +75,8 @@ class Satellites(private val app: Application, private val vm: SdrViewModel, pri
                 it.copy(signals = signals, signal = s, hz = if (it.hz == 0L) s.channels.first().hz else it.hz)
             }
             rescan()
+            // passes from before an update, or cut short while copying
+            withContext(Dispatchers.IO) { _state.value.passes.forEach { if (it.dir != current) runCatching { saveAll(app, it) } } }
             withContext(Dispatchers.IO) { Decoder.updateOrbits() }
         }
     }
@@ -140,6 +146,7 @@ class Satellites(private val app: Application, private val vm: SdrViewModel, pri
         scope.launch {
             val follow = _state.value.follow
             val dir = File(root, "${LocalDateTime.now().format(SavedPass.STAMP)}_${sig.id}")
+            current = dir
             var error = withContext(Dispatchers.IO) {
                 dir.mkdirs()
                 File(dir, "title").writeText(follow?.name ?: sig.name)
@@ -163,8 +170,15 @@ class Satellites(private val app: Application, private val vm: SdrViewModel, pri
             val pass = withContext(Dispatchers.IO) { SavedPass(dir) }
             val empty = pass.images.isEmpty() && pass.report == null
             if (empty && (_state.value.status?.bytes ?: 0) == 0L) dir.deleteRecursively()
+            // before going idle, which lets Android stop the app in the background
+            val saved = withContext(Dispatchers.IO) { runCatching { saveAll(app, pass) }.isSuccess }
+            current = null
             _state.update {
-                it.copy(phase = Phase.Idle, open = pass.takeIf { !empty }, note = error ?: if (empty) "No picture or telemetry came out of this signal" else null)
+                it.copy(phase = Phase.Idle, open = pass.takeIf { !empty }, note = error ?: when {
+                    empty -> "No picture or telemetry came out of this signal"
+                    !saved -> "Could not copy the pictures to your gallery. They are still in Saved passes."
+                    else -> null
+                })
             }
             rescan()
         }

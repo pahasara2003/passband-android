@@ -1,12 +1,8 @@
 package com.example.bandscope.ui
 
-import android.content.ContentValues
-import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Environment
-import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,6 +54,7 @@ import com.example.bandscope.SavedPass
 import com.example.bandscope.SdrViewModel
 import com.example.bandscope.Signal
 import com.example.bandscope.Telemetry
+import com.example.bandscope.saveToGallery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -342,7 +339,7 @@ private fun PassView(p: SavedPass, onBack: () -> Unit, onDelete: () -> Unit) {
     var shown by remember(p.dir) { mutableStateOf<File?>(null) }
     var confirm by remember { mutableStateOf(false) }
     BackHandler { if (shown != null) shown = null else onBack() }
-    shown?.let { return PictureView(it) { shown = null } }
+    shown?.let { return PictureView(it, p.album) { shown = null } }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -379,7 +376,7 @@ private fun pictureName(f: File) =
     f.nameWithoutExtension.removePrefix(f.parentFile!!.name.lowercase().replace('-', '_') + "_").removePrefix("rgb_").replace('_', ' ')
 
 @Composable
-private fun PictureView(f: File, onBack: () -> Unit) {
+private fun PictureView(f: File, album: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -405,24 +402,12 @@ private fun PictureView(f: File, onBack: () -> Unit) {
             ActionButton("Back", Icons.AutoMirrored.Filled.ArrowBack, primary = false, onClick = onBack)
             ActionButton("Save to gallery", Icons.Outlined.Download, primary = false) {
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) { runCatching { saveToGallery(ctx, f) }.isSuccess }
-                    Toast.makeText(ctx, if (ok) "Saved to Pictures/Passband" else "Could not save the picture", Toast.LENGTH_SHORT).show()
+                    val ok = withContext(Dispatchers.IO) { runCatching { saveToGallery(ctx, f, album) }.isSuccess }
+                    Toast.makeText(ctx, if (ok) "Saved to $album" else "Could not save the picture", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
-}
-
-private fun saveToGallery(ctx: Context, f: File) {
-    val uri = ctx.contentResolver.insert(
-        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-        ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, f.name)
-            put(MediaStore.Images.Media.MIME_TYPE, if (f.extension == "png") "image/png" else "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Passband")
-        },
-    )!!
-    ctx.contentResolver.openOutputStream(uri)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
 }
 
 // ── Shared ──────────────────────────────────────────────────────────────
