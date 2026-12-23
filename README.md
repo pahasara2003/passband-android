@@ -2,6 +2,12 @@
 
 **A satellite ground station in your pocket.** Plug an RTL-SDR into your phone, tune around the band, see every satellite move across a live world map, and decode its pictures and telemetry right there on the phone.
 
+<p>
+  <img src="docs/track.png" width="270" alt="Live world map with satellites and the sky view below it">
+  <img src="docs/radio.png" width="270" alt="Spectrum and waterfall of a simulated FM band, with the tuning controls">
+  <img src="docs/satellite.png" width="270" alt="Satellite mode, ready to decode Meteor-M">
+</p>
+
 This is the phone version of [Passband](https://github.com/pahasara2003/passband), the ground station for your terminal. It runs the real decoding engine of [SatDump](https://github.com/SatDump/SatDump) on the phone itself. No computer, no internet connection needed while you receive.
 
 > Passband is an independent project built on SatDump. It is not an official SatDump release.
@@ -9,6 +15,8 @@ This is the phone version of [Passband](https://github.com/pahasara2003/passband
 ## What you can do
 
 ### Track: every satellite, live
+
+![The map across the whole screen](docs/map.png)
 
 - **Live world map** with the satellites where they are right now. Drag it, pinch it, or fill the whole screen with it.
 - **See which way they fly**: each satellite pulls a glowing tail that fades out behind it, and the one you pick shows its path ahead with arrows.
