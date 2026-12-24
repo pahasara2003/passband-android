@@ -74,7 +74,9 @@ fun TrackScreen(vm: SdrViewModel) {
     var settings by remember { mutableStateOf(false) }
     var show by remember { mutableIntStateOf(0) } // counts taps on names, so a second tap finds the satellite again
     val picked by vm.tracking.picked.collectAsState()
-    var pickedPass by remember(picked) { mutableStateOf<Long?>(null) }
+    val all by vm.tracking.all.collectAsState()
+    var fromAll by remember { mutableStateOf(false) } // Back returns to the list a pass was opened from
+    var pickedPass by remember { mutableStateOf<Long?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val fix = remember { mutableStateOf<Fix?>(null) }
     val lifecycle = LocalLifecycleOwner.current
@@ -90,6 +92,7 @@ fun TrackScreen(vm: SdrViewModel) {
     }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     LaunchedEffect(t.error) { t.error?.let { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() } }
+    BackHandler(enabled = fromAll && !all) { vm.tracking.all.value = true }
     BackHandler(enabled = settings) { settings = false }
 
     if (settings) {
@@ -110,7 +113,12 @@ fun TrackScreen(vm: SdrViewModel) {
     val chosen = t.sats.find { it.norad == selected }
     val upcoming = chosen?.passes?.filter { it.los > now }.orEmpty()
     val pass = upcoming.find { it.aos == pickedPass } ?: upcoming.firstOrNull()
-    val select = { n: Long -> vm.tracking.picked.value = n }
+    val select = { n: Long ->
+        vm.tracking.picked.value = n
+        vm.tracking.all.value = false
+        fromAll = false
+        pickedPass = null
+    }
 
     if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) {
         // Sideways the map has the whole screen
@@ -143,21 +151,19 @@ fun TrackScreen(vm: SdrViewModel) {
         }
         item {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (t.sats.isNotEmpty()) Chip("All", all, Ink.Lime, dot = false) { vm.tracking.all.value = true }
                 (sorted.map { it.norad to it.name }.ifEmpty { fix.value?.sats.orEmpty().map { it.norad to it.name } }).forEach { (n, name) ->
-                    val on = n == selected
-                    Row(
-                        Modifier.height(36.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Ink.Raised else Color.Transparent)
-                            .border(1.dp, if (on) tint(n) else Ink.Line, RoundedCornerShape(8.dp)).clickable { select(n); show++ }.padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(8.dp).background(tint(n), CircleShape))
-                        Text(shortName(name), color = if (on) Ink.Text else Ink.Text2, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
-                    }
+                    Chip(shortName(name), !all && n == selected, tint(n), dot = true) { select(n); show++ }
                 }
             }
         }
-        item { Column(Modifier.padding(horizontal = 16.dp)) { here?.let { Where(it, chosen, now, t.station.isSet) } } }
-        item {
+        if (all) {
+            val passes = t.sats.flatMap { s -> s.passes.filter { it.los > now }.map { s to it } }.sortedBy { it.second.aos }
+            items(passes, key = { (s, p) -> "${s.norad}/${p.aos}" }) { (s, p) ->
+                PassRow(p, p.isLive(now), now, s) { select(s.norad); pickedPass = p.aos; fromAll = true; show++ }
+            }
+        } else item { Column(Modifier.padding(horizontal = 16.dp)) { here?.let { Where(it, chosen, now, t.station.isSet) } } }
+        if (!all) item {
             if (t.station.isSet) SkyDome(fix, selected, pass?.sky.orEmpty(), select, Modifier.fillMaxWidth().aspectRatio(1.6f))
             else Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Set your position to see the sky above you and when satellites pass.", color = Ink.Text2, fontSize = 14.sp, textAlign = TextAlign.Center)
@@ -165,8 +171,8 @@ fun TrackScreen(vm: SdrViewModel) {
                 ActionButton("Set position", null) { settings = true }
             }
         }
-        if (chosen != null) item { RadioLine(chosen, busy = sat.phase != Phase.Idle, vm) }
-        items(upcoming, key = { it.aos }) { p -> PassRow(p, p == pass, now) { pickedPass = p.aos } }
+        if (!all && chosen != null) item { RadioLine(chosen, busy = sat.phase != Phase.Idle, vm) }
+        if (!all) items(upcoming, key = { it.aos }) { p -> PassRow(p, p == pass, now) { pickedPass = p.aos } }
         item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val age = t.sats.maxOfOrNull { it.tleAgeDays }
@@ -234,12 +240,24 @@ private fun RadioLine(sat: Sat, busy: Boolean, vm: SdrViewModel) {
 }
 
 @Composable
-private fun PassRow(p: Pass, shown: Boolean, now: Long, onClick: () -> Unit) = Row(
+private fun Chip(name: String, on: Boolean, color: Color, dot: Boolean, onClick: () -> Unit) = Row(
+    Modifier.height(36.dp).clip(RoundedCornerShape(8.dp)).background(if (on) Ink.Raised else Color.Transparent)
+        .border(1.dp, if (on) color else Ink.Line, RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    if (dot) Box(Modifier.padding(end = 8.dp).size(8.dp).background(color, CircleShape))
+    Text(name, color = if (on) Ink.Text else Ink.Text2, fontSize = 13.sp)
+}
+
+/** One pass; [sat] names its satellite when several are listed together. */
+@Composable
+private fun PassRow(p: Pass, shown: Boolean, now: Long, sat: Sat? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).background(if (shown) Ink.Surface else Color.Transparent).padding(horizontal = 16.dp, vertical = 9.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
+    if (sat != null) Box(Modifier.padding(end = 12.dp).size(width = 4.dp, height = 36.dp).background(tint(sat.norad), CircleShape))
     Column(Modifier.weight(1f)) {
-        Text(dayTime(p.aos, now), color = Ink.Text, fontSize = 14.sp)
+        Text(dayTime(p.aos, now) + (sat?.let { " · ${shortName(it.name)}" } ?: ""), color = Ink.Text, fontSize = 14.sp)
         Text("${p.path} · ${duration(p.durationSecs)}", color = Ink.Muted, fontSize = 12.sp)
     }
     Text(countdown(p, now), color = if (p.isLive(now)) Ink.Lime else Ink.Text2, fontSize = 12.sp)

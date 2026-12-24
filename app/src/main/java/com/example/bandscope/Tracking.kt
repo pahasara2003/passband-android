@@ -46,6 +46,9 @@ class Tracking(private val app: Application, private val vm: SdrViewModel, priva
     /** The satellite chosen on the map, kept while the screen turns. */
     val picked = MutableStateFlow<Long?>(null)
 
+    /** Lists the passes of every satellite together instead of one satellite's. */
+    val all = MutableStateFlow(false)
+
     fun load() {
         if (loading) return
         loading = true

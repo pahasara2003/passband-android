@@ -23,6 +23,7 @@ This is the phone version of [Passband](https://github.com/pahasara2003/passband
 - **Sky view** of what is above you, with the path of the next pass.
 - **Day and night** on the map, and the area on the ground that can see the satellite you picked.
 - **Next passes** for your position: when each one rises, how high it gets, how long it lasts and which way it crosses.
+- **All satellites in one timeline**: tap *All* to see every coming pass in order. Tap a pass for its path across your sky.
 - **One tap to receive**: *Decode* or *Listen* tunes to the satellite and keeps correcting for Doppler shift.
 
 Satellites on the map: Meteor-M2 3, Meteor-M2 4, ISS, SO-50 and AO-73 (FUNcube-1). Orbits come from [CelesTrak](https://celestrak.org) and are kept on the phone, so tracking also works offline.
