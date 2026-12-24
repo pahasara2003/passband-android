@@ -87,6 +87,37 @@ namespace
     };
     std::unique_ptr<Picture> pic;
 
+    bool choose(const std::string &id, const std::string &out, double started)
+    {
+        auto p = satdump::getPipelineFromName(id);
+        if (!p)
+            return false;
+        current = *p;
+        out_dir = out;
+        params = nlohmann::json::object();
+        for (auto &[k, v] : current.editable_parameters.items())
+            if (v.contains("value"))
+                params[k] = v["value"];
+        params["start_timestamp"] = started;
+        return true;
+    }
+
+    // Turns what the live part of the pipeline wrote into images and telemetry.
+    void build(const std::string &input)
+    {
+        std::error_code e;
+        if (input.empty() || std::filesystem::file_size(input, e) == 0 || e)
+            return;
+        try
+        {
+            current.run(input, out_dir, params, current.steps[current.live_cfg.normal_live.back().first].level_name);
+        }
+        catch (std::exception &x)
+        {
+            logger->error("Processing failed: " + std::string(x.what()));
+        }
+    }
+
     struct Peek : demod::BaseDemodModule // the constellation is a protected member
     {
         static widgets::ConstellationViewer &of(demod::BaseDemodModule &m) { return m.*(&Peek::constellation); }
@@ -142,20 +173,12 @@ namespace decoder
         std::lock_guard<std::mutex> g(session);
         if (live)
             return "Already decoding";
-        auto p = satdump::getPipelineFromName(id);
-        if (!p)
+        if (!choose(id, out, time(0)))
             return "Unknown signal type";
-        current = *p;
-        out_dir = out;
         std::filesystem::create_directories(out);
-        params = nlohmann::json::object();
-        for (auto &[k, v] : current.editable_parameters.items())
-            if (v.contains("value"))
-                params[k] = v["value"];
         params["samplerate"] = samplerate;
         params["baseband_format"] = "cf32";
         params["buffer_size"] = dsp::STREAM_BUFFER_SIZE;
-        params["start_timestamp"] = (double)time(0);
         stream = std::make_shared<dsp::stream<complex_t>>();
         try
         {
@@ -346,7 +369,7 @@ namespace decoder
             open = false;
         }
         q_cv.notify_all();
-        std::string input, level;
+        std::string input;
         {
             std::lock_guard<std::mutex> g(session);
             if (!live)
@@ -357,20 +380,16 @@ namespace decoder
             auto files = live->getOutputFiles();
             if (!files.empty())
                 input = files[0];
-            level = current.steps[current.live_cfg.normal_live.back().first].level_name;
             live.reset();
             pic.reset();
         }
-        std::error_code e;
-        if (input.empty() || std::filesystem::file_size(input, e) == 0 || e)
-            return;
-        try
-        {
-            current.run(input, out_dir, params, level);
-        }
-        catch (std::exception &x)
-        {
-            logger->error("Processing failed: " + std::string(x.what()));
-        }
+        build(input);
+    }
+
+    void rebuild(const std::string &id, const std::string &input, double started)
+    {
+        std::lock_guard<std::mutex> g(session);
+        if (!live && choose(id, std::filesystem::path(input).parent_path(), started))
+            build(input);
     }
 }

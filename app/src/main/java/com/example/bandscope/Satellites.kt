@@ -16,6 +16,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -30,7 +31,10 @@ class SavedPass(val dir: File) {
     /** Colour pictures first, then the single channels. */
     val images: List<File> = dir.walk().filter { it.extension == "png" || it.extension == "jpg" }
         .sortedWith(compareBy({ Regex("""-\d+$""").containsMatchIn(it.nameWithoutExtension) }, { "_rgb_" !in it.name }, { it.path })).toList()
+    val signalId = dir.name.drop(16)
     val report: File? = dir.listFiles { f -> f.name.endsWith("_telemetry.txt") }?.firstOrNull()?.takeIf { it.length() > 0 }
+    /** Received data that never became pictures, because the app died during the pass. */
+    val unbuilt: File? = if (images.isEmpty() && report == null) dir.listFiles { f -> f.nameWithoutExtension == signalId && f.length() > 0 }?.firstOrNull() else null
     /** The gallery shows every folder as its own album. */
     val album = "$title ${time?.format(ALBUM_TIME) ?: dir.name}".replace(Regex("""[\\/:*?"<>|]"""), "-")
 
@@ -83,7 +87,21 @@ class Satellites(private val app: Application, private val vm: SdrViewModel, pri
 
     fun choose(s: Signal) = _state.update { it.copy(signal = s, hz = s.channels.first().hz, follow = null, note = null) }
     fun chooseChannel(hz: Long) = _state.update { it.copy(hz = hz, follow = null, note = null) }
-    fun open(p: SavedPass?) = _state.update { it.copy(open = p) }
+    fun open(p: SavedPass?) = if (p?.unbuilt != null) rebuild(p, p.unbuilt) else _state.update { it.copy(open = p) }
+
+    private fun rebuild(p: SavedPass, data: File) {
+        if (_state.value.phase != Phase.Idle) return
+        _state.update { it.copy(phase = Phase.Building, status = null, picture = null, telemetry = null, points = FloatArray(0), progress = null, note = null, follow = null) }
+        scope.launch {
+            val pass = withContext(Dispatchers.IO) {
+                Decoder.prepare(app)
+                Decoder.rebuild(p.signalId, data.path, (p.time ?: LocalDateTime.now()).atZone(ZoneId.systemDefault()).toEpochSecond().toDouble())
+                SavedPass(p.dir).also { runCatching { saveAll(app, it) } }
+            }
+            _state.update { it.copy(phase = Phase.Idle, open = pass) } // also when nothing came out, so it can be deleted
+            rescan()
+        }
+    }
 
     /** Decode the satellite picked in tracking mode, correcting for its Doppler shift. */
     fun decode(f: Follow, signalId: String) = scope.launch {

@@ -25,4 +25,20 @@ class GalleryTest {
             root.deleteRecursively()
         }
     }
+
+    @Test fun findsPassesThatNeverGotTheirPictures() {
+        val root = createTempDirectory().toFile()
+        try {
+            val dir = File(root, "20260102-030405_meteor_m2-x_lrpt").apply { mkdirs() }
+            File(dir, "title").writeText("Meteor")
+            val data = File(dir, "meteor_m2-x_lrpt.cadu").apply { writeText("") }
+            assertEquals(null, SavedPass(dir).unbuilt) // nothing received
+            data.writeText("x")
+            assertEquals(data, SavedPass(dir).unbuilt)
+            File(dir, "a.png").writeText("x")
+            assertEquals(null, SavedPass(dir).unbuilt)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

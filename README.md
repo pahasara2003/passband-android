@@ -42,6 +42,7 @@ Satellites on the map: Meteor-M2 3, Meteor-M2 4, ISS, SO-50 and AO-73 (FUNcube-1
 - **FUNcube telemetry**: the desktop Passband's own decoder, for AO-73 and its relatives.
 - **Decode a recording**: open an IQ WAV file instead of using a dongle.
 - **Keeps receiving in the background** while you use other apps.
+- **A pass is not lost if the app closes early**: open it under *Saved passes* and Passband builds its pictures from what it had received.
 - **Straight to your gallery**: every picture of a finished pass is saved there, in a folder of its own.
 
 ### Radio: listen to anything
@@ -71,7 +72,7 @@ You need:
 Or from a computer with [adb](https://developer.android.com/tools/adb):
 
 ```bash
-adb install passband-android-1.0.apk
+adb install passband-android-1.1.apk
 ```
 
 No dongle yet? The map, the pass predictions and decoding from a recording all work without one.
@@ -90,7 +91,7 @@ No dongle yet? The map, the pass predictions and decoding from a recording all w
 2. Pick **Meteor-M2 3** or **Meteor-M2 4** and look for a pass that gets well above the horizon. Higher is easier.
 3. Go outside with a clear view of the sky a few minutes early.
 4. Press **Decode**. The picture starts to appear once the signal is locked.
-5. When the satellite sets, press stop. Passband builds the finished pictures and saves them under **Saved passes**.
+5. When the satellite sets, press stop. Passband builds the finished pictures, keeps them under **Saved passes** and copies them to your gallery.
 
 If your antenna needs power for an amplifier, turn on **Bias tee** in the radio settings. Leave it off otherwise.
 

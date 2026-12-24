@@ -100,6 +100,8 @@ object Decoder {
     external fun picture(rows: Int): IntArray?
     /** Ends the decode and builds its images; returns when they are written. */
     external fun finish()
+    /** Builds the images of a pass that was cut short, from the data it had saved. [started] is Unix time. */
+    external fun rebuild(id: String, input: String, started: Double)
 
     const val PICTURE_WIDTH = 784
 }

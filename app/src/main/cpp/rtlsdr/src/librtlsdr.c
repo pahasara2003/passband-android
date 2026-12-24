@@ -1758,11 +1758,6 @@ static void LIBUSB_CALL _libusb_callback(struct libusb_transfer *xfer)
 {
 	rtlsdr_dev_t *dev = (rtlsdr_dev_t *)xfer->user_data;
 
-	/* This transfer has delivered its completion. It is only safe to free it
-	 * once every submitted transfer has done the same. */
-	if (dev->xfer_outstanding > 0)
-		dev->xfer_outstanding--;
-
 	if (dev->xfer_leaked) {
 		/* Deliberately leaked after a cancellation timeout; libusb may still
 		 * own this transfer. Do not feed data and do not resubmit it. */
@@ -1773,20 +1768,22 @@ static void LIBUSB_CALL _libusb_callback(struct libusb_transfer *xfer)
 		if (dev->cb)
 			dev->cb(xfer->buffer, xfer->actual_length, dev->cb_ctx);
 
-		/* If the device disappeared after this transfer completed, the
-		 * resubmit fails without invoking us again. Treat that as device
-		 * loss so rtlsdr_read_async() terminates instead of polling a
-		 * dead context forever. */
-		int resubmit_result = libusb_submit_transfer(xfer);
-		if (resubmit_result < 0) {
+		dev->xfer_errors = 0;
+
+		if (RTLSDR_RUNNING == dev->async_status) {
+			int resubmit_result = libusb_submit_transfer(xfer);
+			if (resubmit_result == 0)
+				return; /* still outstanding */
+
+			/* If the device disappeared after this transfer completed, the
+			 * resubmit fails without invoking us again. Treat that as device
+			 * loss so rtlsdr_read_async() terminates instead of polling a
+			 * dead context forever. */
 			fprintf(stderr, "failed to resubmit transfer: %d, "
 				"canceling...\n", resubmit_result);
 			dev->dev_lost = 1;
 			rtlsdr_cancel_async(dev);
-		} else {
-			dev->xfer_outstanding++;
 		}
-		dev->xfer_errors = 0;
 	} else if (LIBUSB_TRANSFER_CANCELLED != xfer->status) {
 #ifndef _WIN32
 		if (LIBUSB_TRANSFER_ERROR == xfer->status)
@@ -1803,6 +1800,11 @@ static void LIBUSB_CALL _libusb_callback(struct libusb_transfer *xfer)
 		}
 #endif
 	}
+
+	/* This must come last. A control transfer on another thread also handles
+	 * events, so this can run there, and once the count reaches zero
+	 * rtlsdr_read_async() frees the transfers and their buffers. */
+	__atomic_sub_fetch(&dev->xfer_outstanding, 1, __ATOMIC_RELEASE);
 }
 
 int rtlsdr_wait_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx)
@@ -1961,7 +1963,8 @@ static void _rtlsdr_drain_async_transfers(rtlsdr_dev_t *dev)
 	timeout_ms = rtlsdr_debug_property_int("debug.rtlsdr.drain_timeout_ms", timeout_ms);
 #endif
 
-	while (dev->xfer_outstanding > 0 && elapsed < timeout_ms) {
+	while (__atomic_load_n(&dev->xfer_outstanding, __ATOMIC_ACQUIRE) > 0 &&
+	       elapsed < timeout_ms) {
 		struct timeval tv = { 0, CANCEL_DRAIN_STEP_MS * 1000 };
 		unsigned int i;
 
@@ -2036,8 +2039,11 @@ int rtlsdr_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx,
 					  (void *)dev,
 					  BULK_TIMEOUT);
 
+		/* counted first, because it can complete on another thread at once */
+		__atomic_add_fetch(&dev->xfer_outstanding, 1, __ATOMIC_RELAXED);
 		r = libusb_submit_transfer(dev->xfer[i]);
 		if (r < 0) {
+			__atomic_sub_fetch(&dev->xfer_outstanding, 1, __ATOMIC_RELAXED);
 			fprintf(stderr, "Failed to submit transfer %i\n"
 					"Please increase your allowed " 
 					"usbfs buffer size with the "
@@ -2047,7 +2053,6 @@ int rtlsdr_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx,
 			dev->async_status = RTLSDR_CANCELING;
 			break;
 		}
-		dev->xfer_outstanding++;
 	}
 
 	while (RTLSDR_INACTIVE != dev->async_status) {
@@ -2088,15 +2093,14 @@ int rtlsdr_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx,
 				}
 			}
 
-			if (dev->dev_lost || RTLSDR_INACTIVE == next_status) {
-				/* Do not free anything until every submitted transfer has
-				 * delivered its completion callback. */
-				_rtlsdr_drain_async_transfers(dev);
+			if (dev->dev_lost || RTLSDR_INACTIVE == next_status)
 				break;
-			}
 		}
 	}
 
+	/* Do not free anything until every submitted transfer has delivered its
+	 * completion callback, whichever way the loop ended. */
+	_rtlsdr_drain_async_transfers(dev);
 	_rtlsdr_free_async_buffers(dev);
 
 	dev->async_status = next_status;

@@ -23,4 +23,6 @@ namespace decoder
     bool picture(std::vector<uint32_t> &px, int rows, int &filled);
     // Ends the stream, then builds images. Blocks for as long as that takes.
     void finish();
+    // Builds the images of a pass whose decode never got to finish(). started: Unix time.
+    void rebuild(const std::string &pipeline, const std::string &input, double started);
 }

@@ -88,3 +88,8 @@ FN(void, finish)(JNIEnv *, jobject)
     // The engine attaches and detaches the thread it runs on, which must not be one of Java's.
     std::thread(decoder::finish).join();
 }
+
+FN(void, rebuild)(JNIEnv *e, jobject, jstring id, jstring input, jdouble started)
+{
+    std::thread(decoder::rebuild, str(e, id), str(e, input), started).join();
+}
