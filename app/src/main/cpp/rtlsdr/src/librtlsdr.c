@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #ifndef _WIN32
+#include <sys/mman.h>
 #include <unistd.h>
 #define min(a, b) (((a) < (b)) ? (a) : (b))
 #endif
@@ -1812,6 +1813,33 @@ int rtlsdr_wait_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx)
 	return rtlsdr_read_async(dev, cb, ctx, 0, 0);
 }
 
+/* Some phone kernels (seen on MediaTek, 5.10) report a wrong length for a cancelled
+ * transfer and copy that much, far past the end of its buffer. The page after each
+ * buffer is off limits, so such a copy fails instead of overwriting the heap. */
+static unsigned char *_rtlsdr_guarded_alloc(size_t len)
+{
+	size_t page = sysconf(_SC_PAGESIZE);
+	size_t size = (len + page - 1) / page * page;
+	unsigned char *map = mmap(NULL, size + page, PROT_READ | PROT_WRITE,
+				  MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+	if (map == MAP_FAILED)
+		return NULL;
+	if (mprotect(map + size, page, PROT_NONE)) {
+		munmap(map, size + page);
+		return NULL;
+	}
+	return map + size - len; /* ends right at the guard */
+}
+
+static void _rtlsdr_guarded_free(unsigned char *buf, size_t len)
+{
+	size_t page = sysconf(_SC_PAGESIZE);
+	size_t size = (len + page - 1) / page * page;
+
+	munmap(buf + len - size, size + page);
+}
+
 static int _rtlsdr_alloc_async_buffers(rtlsdr_dev_t *dev)
 {
 	unsigned int i;
@@ -1880,7 +1908,7 @@ static int _rtlsdr_alloc_async_buffers(rtlsdr_dev_t *dev)
 	/* no zero-copy available, allocate buffers in userspace */
 	if (!dev->use_zerocopy) {
 		for (i = 0; i < dev->xfer_buf_num; ++i) {
-			dev->xfer_buf[i] = malloc(dev->xfer_buf_len);
+			dev->xfer_buf[i] = _rtlsdr_guarded_alloc(dev->xfer_buf_len);
 
 			if (!dev->xfer_buf[i])
 				return -ENOMEM;
@@ -1932,7 +1960,7 @@ static int _rtlsdr_free_async_buffers(rtlsdr_dev_t *dev)
 							    dev->xfer_buf_len);
 #endif
 				} else {
-					free(dev->xfer_buf[i]);
+					_rtlsdr_guarded_free(dev->xfer_buf[i], dev->xfer_buf_len);
 				}
 			}
 		}
@@ -1944,17 +1972,28 @@ static int _rtlsdr_free_async_buffers(rtlsdr_dev_t *dev)
 	return 0;
 }
 
+#define FINISH_TIMEOUT_MS (2000) /* 32 transfers of 16 kB take 1.2 s at the lowest sample rate */
 #define CANCEL_DRAIN_TIMEOUT_MS (2000)
 #define CANCEL_DRAIN_STEP_MS (100)
 
-/* After cancelling, keep handling events until every submitted transfer has
- * invoked _libusb_callback(). libusb_cancel_transfer() can return
- * LIBUSB_ERROR_NOT_FOUND while the transfer is still in flight, so the
+static int64_t _rtlsdr_now_ms(void)
+{
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (int64_t) t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* Handle events until every submitted transfer has invoked _libusb_callback().
+ * They are left to finish by themselves, because cancelling them can corrupt memory
+ * (see _rtlsdr_guarded_alloc); only a dongle that stopped sending gets cancelled.
+ * libusb_cancel_transfer() can return LIBUSB_ERROR_NOT_FOUND while the transfer is still in flight, so the
  * per-transfer status is not a reliable completion indicator. Freeing a
  * transfer that libusb still owns corrupts its flying-transfer list and was
  * the cause of the usbi_handle_transfer_completion() crash. */
 static void _rtlsdr_drain_async_transfers(rtlsdr_dev_t *dev)
 {
+	int64_t start = _rtlsdr_now_ms();
 	int elapsed = 0;
 	int timeout_ms = CANCEL_DRAIN_TIMEOUT_MS;
 
@@ -1964,18 +2003,18 @@ static void _rtlsdr_drain_async_transfers(rtlsdr_dev_t *dev)
 #endif
 
 	while (__atomic_load_n(&dev->xfer_outstanding, __ATOMIC_ACQUIRE) > 0 &&
-	       elapsed < timeout_ms) {
+	       elapsed < FINISH_TIMEOUT_MS + timeout_ms) {
 		struct timeval tv = { 0, CANCEL_DRAIN_STEP_MS * 1000 };
 		unsigned int i;
 
-		for (i = 0; i < dev->xfer_buf_num; ++i) {
+		for (i = 0; elapsed >= FINISH_TIMEOUT_MS && i < dev->xfer_buf_num; ++i) {
 			if (dev->xfer && dev->xfer[i] &&
 			    LIBUSB_TRANSFER_CANCELLED != dev->xfer[i]->status)
 				libusb_cancel_transfer(dev->xfer[i]);
 		}
 
 		libusb_handle_events_timeout_completed(dev->ctx, &tv, NULL);
-		elapsed += CANCEL_DRAIN_STEP_MS;
+		elapsed = _rtlsdr_now_ms() - start;
 	}
 
 	if (dev->xfer_outstanding > 0) {
@@ -1995,8 +2034,6 @@ int rtlsdr_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx,
 	unsigned int i;
 	int r = 0;
 	struct timeval tv = { 1, 0 };
-	struct timeval zerotv = { 0, 0 };
-	enum rtlsdr_async_status next_status = RTLSDR_INACTIVE;
 
 	if (!dev)
 		return -1;
@@ -2065,45 +2102,18 @@ int rtlsdr_read_async(rtlsdr_dev_t *dev, rtlsdr_read_async_cb_t cb, void *ctx,
 			break;
 		}
 
-		if (RTLSDR_CANCELING == dev->async_status) {
-			next_status = RTLSDR_INACTIVE;
-
-			if (!dev->xfer)
-				break;
-
-			for(i = 0; i < dev->xfer_buf_num; ++i) {
-				if (!dev->xfer[i])
-					continue;
-
-				if (LIBUSB_TRANSFER_CANCELLED !=
-						dev->xfer[i]->status) {
-					r = libusb_cancel_transfer(dev->xfer[i]);
-					/* handle events after canceling
-					 * to allow transfer status to
-					 * propagate */
-#ifdef _WIN32
-					Sleep(1);
-#endif
-					libusb_handle_events_timeout_completed(dev->ctx,
-									       &zerotv, NULL);
-					if (r < 0)
-						continue;
-
-					next_status = RTLSDR_CANCELING;
-				}
-			}
-
-			if (dev->dev_lost || RTLSDR_INACTIVE == next_status)
-				break;
-		}
+		if (RTLSDR_CANCELING == dev->async_status)
+			break;
 	}
+
+	dev->async_status = RTLSDR_CANCELING; /* also after an error: nothing is resubmitted now */
 
 	/* Do not free anything until every submitted transfer has delivered its
 	 * completion callback, whichever way the loop ended. */
 	_rtlsdr_drain_async_transfers(dev);
 	_rtlsdr_free_async_buffers(dev);
 
-	dev->async_status = next_status;
+	dev->async_status = RTLSDR_INACTIVE;
 
 	return r;
 }

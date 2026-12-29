@@ -1,5 +1,5 @@
 RTL-SDR and libusb sources from https://github.com/signalwareltd/rtl_tcp_andro- (commit 7b9bf69). GPL-2.0-or-later and LGPL-2.1-or-later.
-One change (December 2026), in `rtlsdr/src/librtlsdr.c`: stopping or unplugging while another thread tunes no longer frees USB transfers that are still in use.
+Changes (December 2026), in `rtlsdr/src/librtlsdr.c`: stopping or unplugging while another thread tunes no longer frees USB transfers that are still in use; stopping lets the last transfers finish instead of cancelling them, and each buffer is followed by a guard page, because some phone kernels write past the buffer of a cancelled transfer.
 
 ## decoder
 
