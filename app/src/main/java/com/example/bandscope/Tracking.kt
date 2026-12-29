@@ -36,6 +36,13 @@ fun signalFor(freqMhz: Double): String? = when (freqMhz) {
     else -> null
 }
 
+/** The radio mode to listen in, from the catalog's modulation. */
+fun listenMode(modulation: String) = when {
+    modulation.startsWith("CW") -> Mode.CW
+    modulation.startsWith("USB") || modulation.endsWith("(USB)") -> Mode.USB
+    else -> Mode.NFM
+}
+
 /** Tracking mode: passes over the station, from sattrack's core. */
 class Tracking(private val app: Application, private val vm: SdrViewModel, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(TrackState(Station.load(app)))
@@ -96,9 +103,10 @@ class Tracking(private val app: Application, private val vm: SdrViewModel, priva
     }
 
     /** Listen in radio mode, following the shift until the user tunes away or stops the radio. */
-    fun listen(f: Follow) {
+    fun listen(f: Follow, mode: Mode) {
         listening?.cancel()
-        vm.setMode(Mode.NFM)
+        vm.setMode(mode)
+        if (mode == Mode.CW) vm.setBandwidth(mode.maxBw) // room for the dongle's frequency error
         var hz = receivedHz(f)?.roundToLong() ?: f.hz
         vm.setVfo(hz)
         vm.tab.value = Tab.Radio

@@ -46,6 +46,7 @@ import app.sattrack.*
 import com.example.bandscope.Follow
 import com.example.bandscope.Phase
 import com.example.bandscope.SdrViewModel
+import com.example.bandscope.listenMode
 import com.example.bandscope.signalFor
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -234,7 +235,7 @@ private fun RadioLine(sat: Sat, busy: Boolean, vm: SdrViewModel) {
             }
         }
         ActionButton(if (signal != null) "Decode" else "Listen", null, primary = false, enabled = !busy) {
-            if (signal != null) vm.satellites.decode(follow, signal) else vm.tracking.listen(follow)
+            if (signal != null) vm.satellites.decode(follow, signal) else vm.tracking.listen(follow, listenMode(dl.modulation))
         }
     }
 }

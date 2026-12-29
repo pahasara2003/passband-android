@@ -26,7 +26,7 @@ This is the phone version of [Passband](https://github.com/pahasara2003/passband
 - **All satellites in one timeline**: tap *All* to see every coming pass in order. Tap a pass for its path across your sky.
 - **One tap to receive**: *Decode* or *Listen* tunes to the satellite and keeps correcting for Doppler shift.
 
-Satellites on the map: Meteor-M2 3, Meteor-M2 4, ISS, SO-50 and AO-73 (FUNcube-1). Orbits come from [CelesTrak](https://celestrak.org) and are kept on the phone, so tracking also works offline.
+Satellites on the map: Meteor-M2 3, Meteor-M2 4, ISS, SO-50, AO-73 (FUNcube-1), RS-44, AO-123 and KOSTKA. Orbits come from [CelesTrak](https://celestrak.org) and are kept on the phone, so tracking also works offline.
 
 ### Satellite: decode on the phone
 
@@ -72,7 +72,7 @@ You need:
 Or from a computer with [adb](https://developer.android.com/tools/adb):
 
 ```bash
-adb install passband-android-1.1.apk
+adb install passband-android-1.2.apk
 ```
 
 No dongle yet? The map, the pass predictions and decoding from a recording all work without one.

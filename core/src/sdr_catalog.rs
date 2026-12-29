@@ -193,7 +193,7 @@ pub const SDR_CATALOG: &[SdrSatelliteSpec] = &[
                 modulation: "NFM",
                 bandwidth: "25 kHz",
                 polarization: "Circular / Lin",
-                notes: "Active 24/7 amateur voice repeater downlink (±10 kHz UHF Doppler)",
+                notes: "Voice repeater, on only when ARISS enables it (±10 kHz UHF Doppler)",
             },
             DownlinkChannel {
                 freq_mhz: 145.825,
@@ -203,6 +203,15 @@ pub const SDR_CATALOG: &[SdrSatelliteSpec] = &[
                 bandwidth: "15 kHz",
                 polarization: "Linear",
                 notes: "AX.25 packet bursts · Decode with Direwolf or SDR++",
+            },
+            DownlinkChannel {
+                freq_mhz: 437.825,
+                band: RfBand::Uhf,
+                service: "APRS Packet (UHF)",
+                modulation: "AFSK 1200 bd",
+                bandwidth: "15 kHz",
+                polarization: "Linear",
+                notes: "AX.25 packet bursts, ±10 kHz Doppler",
             },
         ],
         fallback_tle: (
@@ -248,6 +257,87 @@ pub const SDR_CATALOG: &[SdrSatelliteSpec] = &[
         fallback_tle: (
             "1 39444U 13066AE  26353.65983606  .00003183  00000+0  18829-3 0  9997",
             "2 39444  97.8504 329.5456 0032835 293.3881  66.3896 15.11791388707666",
+        ),
+    },
+    SdrSatelliteSpec {
+        norad_id: 44909,
+        display_name: "RS-44 (DOSAAF-85)",
+        category: SdrCategory::AmateurFm,
+        summary: "435.605 MHz Morse beacon, always a good first signal",
+        downlinks: &[
+            DownlinkChannel {
+                freq_mhz: 435.605,
+                band: RfBand::Uhf,
+                service: "Morse Beacon",
+                modulation: "CW",
+                bandwidth: "500 Hz",
+                polarization: "Linear",
+                notes: "Sends RS44 about every 10 seconds",
+            },
+            DownlinkChannel {
+                freq_mhz: 435.640,
+                band: RfBand::Uhf,
+                service: "Linear Transponder",
+                modulation: "USB / CW",
+                bandwidth: "60 kHz",
+                polarization: "Linear",
+                notes: "Voice and Morse from 435.610 to 435.670 MHz when someone is talking",
+            },
+        ],
+        fallback_tle: (
+            "1 44909U 19096E   26362.82977075  .00000008  00000+0 -18184-4 0  9999",
+            "2 44909  82.5196 210.3621 0218241  49.4345 312.5529 12.79751149327242",
+        ),
+    },
+    SdrSatelliteSpec {
+        norad_id: 61781,
+        display_name: "AO-123 (ASRTU-1)",
+        category: SdrCategory::AmateurFm,
+        summary: "435.400 MHz FM repeater and telemetry",
+        downlinks: &[
+            DownlinkChannel {
+                freq_mhz: 435.400,
+                band: RfBand::Uhf,
+                service: "FM Repeater & Telemetry",
+                modulation: "NFM / BPSK 9600 bd",
+                bandwidth: "15 kHz",
+                polarization: "Linear",
+                notes: "The repeater is not always on; telemetry sounds like noise bursts",
+            },
+        ],
+        fallback_tle: (
+            "1 61781U 24199AY  26362.95693722  .00006570  00000+0  17514-3 0  9998",
+            "2 61781  97.2701 229.8737 0012270 335.6057  24.4606 15.38422392163843",
+        ),
+    },
+    SdrSatelliteSpec {
+        norad_id: 69935,
+        display_name: "KOSTKA",
+        category: SdrCategory::Telemetry,
+        summary: "436.870 MHz student CubeSat with telemetry and a Morse beacon",
+        downlinks: &[
+            DownlinkChannel {
+                freq_mhz: 436.870,
+                band: RfBand::Uhf,
+                service: "Telemetry & Digipeater",
+                modulation: "GFSK 9600 bd",
+                bandwidth: "15 kHz",
+                polarization: "Linear",
+                notes: "AX.25 packets, heard as short noise bursts",
+            },
+            DownlinkChannel {
+                freq_mhz: 436.870,
+                band: RfBand::Uhf,
+                service: "Morse Beacon",
+                modulation: "CW",
+                bandwidth: "500 Hz",
+                polarization: "Linear",
+                notes: "Same frequency as the telemetry",
+            },
+        ],
+        fallback_tle: (
+            "1 69935U 26156BU  26362.61928140  .00001512  00000+0  15023-3 0  9994",
+            "2 69935  97.7378 260.2233 0008604 301.2688  58.7689 14.93169205 26000",
         ),
     },
 ];

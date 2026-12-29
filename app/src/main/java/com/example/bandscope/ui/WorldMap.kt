@@ -48,7 +48,10 @@ private val Land = Color(0xFF24384A)
 private val Coast = Color(0xFF4B6C86)
 private val SunTint = Color(0xFFFFD54A)
 
-private val TINTS = mapOf(59051L to Ink.Sky, 57166L to Ink.Violet, 25544L to Ink.Orange, 27607L to Ink.Pink, 39444L to Color(0xFF2FE0B5))
+private val TINTS = mapOf(
+    59051L to Ink.Sky, 57166L to Ink.Violet, 25544L to Ink.Orange, 27607L to Ink.Pink, 39444L to Color(0xFF2FE0B5),
+    44909L to Color(0xFFFFB3A7), 61781L to Color(0xFF8C9EFF), 69935L to Color(0xFFD7E8A0),
+)
 fun tint(norad: Long) = TINTS[norad] ?: Ink.Text
 fun shortName(name: String) = name.substringBefore(" (")
 
